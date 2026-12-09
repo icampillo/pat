@@ -79,11 +79,12 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
     page.getByRole('heading', { name: 'Location · estimation avant fiscalité' }),
   ).toHaveCount(0);
   await page.goto('/dashboard');
-  const card = page.locator('a[data-testid="investment-card"][href="/categories/real-estate"]');
+  const estateLink = page.getByRole('link', { name: 'Immobilier', exact: true });
+  const card = page.getByTestId('investment-card').filter({ has: estateLink });
   await expect(card).toContainText('130 000');
   await expect(card).toContainText('310 000');
   await expect(card).toContainText('180 000');
-  await card.click();
+  await card.getByRole('link', { name: 'Immobilier' }).click();
   await expect(page.locator('h1')).toHaveText('Immobilier');
   await expect(
     page.getByRole('link', { name: 'Appartement Marseille', exact: true }),
@@ -166,7 +167,7 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
   await page.goto('/dashboard');
   await expect(card).toContainText('25 000');
   await expect(card).toContainText('235 000');
-  await card.click();
+  await card.getByRole('link', { name: 'Immobilier' }).click();
   await expect(page.locator('.category-metrics')).toContainText('Capital déjà remboursé');
   await expect(page.locator('.category-metrics')).toContainText('25 000');
   await expect(page.locator('.category-metrics progress')).toHaveAttribute(
