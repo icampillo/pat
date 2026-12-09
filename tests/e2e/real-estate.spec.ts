@@ -7,6 +7,7 @@ import { db } from '../../src/server/db';
 
 const email = `e2e-estate-${randomUUID()}@example.test`,
   password = randomUUID();
+test.use({ timezoneId: 'America/Los_Angeles' });
 test.beforeAll(async () => {
   const url = process.env.DATABASE_URL_TEST;
   if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('Base de test requise');
@@ -38,9 +39,14 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
   await page.getByLabel('Apport personnel', { exact: true }).fill('120000');
   await page.getByLabel('Taux nominal annuel (%)', { exact: true }).fill('3');
   await page.getByLabel('Durée (mois)', { exact: true }).fill('240');
-  await page
-    .getByLabel('Date de début du prêt', { exact: true })
-    .fill(new Date().toISOString().slice(0, 10));
+  const start = page.getByLabel('Date de début du prêt', { exact: true });
+  const firstDue = page.getByLabel('Date de première échéance', { exact: true });
+  const nextYear = new Date().getUTCFullYear() + 1;
+  await start.fill('2020-01-31');
+  await expect(firstDue).toHaveValue('2020-02-29');
+  await firstDue.fill(`${nextYear}-12-04`);
+  await start.fill(new Date().toISOString().slice(0, 10));
+  await expect(firstDue).toHaveValue(`${nextYear}-12-04`);
   await expect(page.locator('output')).toContainText('998,28');
   await page.getByLabel('Usage', { exact: true }).selectOption('RENTAL');
   await page.getByLabel('Loyer mensuel hors charges', { exact: true }).fill('1500');
@@ -54,6 +60,9 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
   ).toBeVisible();
   const schedule = page.getByRole('region', { name: 'Échéancier du crédit', exact: true });
   await expect(schedule.locator('tbody tr')).toHaveCount(12);
+  await expect(schedule.locator('tbody tr').first().locator('td').nth(1)).toHaveText(
+    `4 déc. ${nextYear}`,
+  );
   await page.getByRole('button', { name: 'Suivant', exact: true }).click();
   await expect(schedule.locator('tbody tr').first().locator('td').first()).toHaveText('13');
   const detailUrl = page.url();
@@ -61,6 +70,8 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
   await expect(page.getByLabel('Loyer mensuel hors charges', { exact: true })).toHaveValue('1500');
   await page.getByLabel('Usage', { exact: true }).selectOption('PRIMARY_RESIDENCE');
   await expect(page.getByLabel('Loyer mensuel hors charges')).toHaveCount(0);
+  await expect(firstDue).toHaveValue(`${nextYear}-12-04`);
+  await firstDue.fill(`${nextYear}-12-05`);
   await page.getByLabel('Valeur actuelle du bien entier').fill('310000');
   await page.getByRole('button', { name: 'Enregistrer le bien' }).click();
   await expect(page.locator('.metrics .metric').last()).toContainText('130 000');
@@ -68,11 +79,12 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
     page.getByRole('heading', { name: 'Location · estimation avant fiscalité' }),
   ).toHaveCount(0);
   await page.goto('/dashboard');
-  const card = page.locator('a[data-testid="investment-card"][href="/categories/real-estate"]');
+  const estateLink = page.getByRole('link', { name: 'Immobilier', exact: true });
+  const card = page.getByTestId('investment-card').filter({ has: estateLink });
   await expect(card).toContainText('130 000');
   await expect(card).toContainText('310 000');
   await expect(card).toContainText('180 000');
-  await card.click();
+  await card.getByRole('link', { name: 'Immobilier' }).click();
   await expect(page.locator('h1')).toHaveText('Immobilier');
   await expect(
     page.getByRole('link', { name: 'Appartement Marseille', exact: true }),
@@ -116,11 +128,13 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
     false,
   );
   await page.screenshot({ path: '.local/screenshots/real-estate-form-mobile.png', fullPage: true });
+  await expect(firstDue).toHaveValue(`${nextYear}-12-05`);
   await page.getByLabel('Valeur actuelle du bien entier').fill('260000');
   await page.getByLabel('Prix d’acquisition', { exact: true }).fill('250000');
   await page.getByLabel('Montant emprunté attribué', { exact: true }).fill('240000');
   await page.getByLabel('Apport personnel', { exact: true }).fill('10000');
   await page.getByLabel('Date de début du prêt', { exact: true }).fill('2020-01-01');
+  await firstDue.fill('2020-02-04');
   await page.getByLabel('Capital restant dû actuel', { exact: true }).fill('225000');
   await page.getByLabel('Date du relevé de capital', { exact: true }).fill('2021-01-31');
   await page.getByRole('button', { name: 'Enregistrer le bien' }).click();
@@ -153,7 +167,7 @@ test('creates and edits a rental property, shows net wealth and paginated amorti
   await page.goto('/dashboard');
   await expect(card).toContainText('25 000');
   await expect(card).toContainText('235 000');
-  await card.click();
+  await card.getByRole('link', { name: 'Immobilier' }).click();
   await expect(page.locator('.category-metrics')).toContainText('Capital déjà remboursé');
   await expect(page.locator('.category-metrics')).toContainText('25 000');
   await expect(page.locator('.category-metrics progress')).toHaveAttribute(

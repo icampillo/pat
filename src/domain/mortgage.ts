@@ -1,8 +1,6 @@
 import { decimal as d, D } from './money';
 import { mortgageSchema, type Mortgage } from '@/shared/real-estate';
 
-// Parameters are the source of truth. Dates are UTC calendar dates; the first
-// instalment is one month after drawdown, clamped to the original day of month.
 export function monthlyPayment(principal: string, annualPercent: string, months: number) {
   if (
     !Number.isInteger(months) ||
@@ -23,11 +21,18 @@ export function monthlyPayment(principal: string, annualPercent: string, months:
     .toDecimalPlaces(2)
     .toFixed(2);
 }
-function dueDate(start: string, month: number) {
-  const date = new Date(`${start}T00:00:00Z`);
-  const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + month + 1, 0));
-  last.setUTCDate(Math.min(date.getUTCDate(), last.getUTCDate()));
-  return last.toISOString().slice(0, 10);
+// Always offset from the original anchor, including when February is shorter.
+export function paymentDate(
+  loan: Pick<Mortgage, 'startDate' | 'firstPaymentDate'>,
+  instalment: number,
+) {
+  const anchor = loan.firstPaymentDate ?? loan.startDate;
+  const offset = loan.firstPaymentDate ? instalment - 1 : instalment;
+  const date = new Date(`${anchor}T00:00:00Z`);
+  const day = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + offset + 1, 0);
+  date.setUTCDate(Math.min(day, date.getUTCDate()));
+  return date.toISOString().slice(0, 10);
 }
 export type Instalment = {
   number: number;
@@ -55,7 +60,7 @@ export function amortization(input: Mortgage): Instalment[] {
     const paid = principal.add(interest);
     rows.push({
       number: month,
-      date: dueDate(loan.startDate, month),
+      date: paymentDate(loan, month),
       payment: paid.toFixed(2),
       interest: interest.toFixed(2),
       principal: principal.toFixed(2),
@@ -108,6 +113,9 @@ export function mortgageAt(loan: Mortgage, at: Date, schedule = amortization(loa
       .add(day < loan.startDate ? loan.originationFees : 0)
       .toFixed(2),
     remainingPayments: schedule.length - paid.length,
+    firstPaymentDate: schedule[0].date,
+    nextPaymentDate:
+      observation && remainingPrincipal.isZero() ? null : (schedule[paid.length]?.date ?? null),
     endDate: schedule.at(-1)!.date,
     progressPercent: principalPaid.div(loan.borrowedAmount).mul(100).toFixed(2),
     monthlyPayment: monthlyPayment(

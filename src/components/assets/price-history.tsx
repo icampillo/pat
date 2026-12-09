@@ -57,7 +57,9 @@ export function PriceHistoryList({ id, currency }: { id: string; currency: strin
           {!prices.length && <p className="empty-inline">Aucun cours enregistré pour cet actif.</p>}
           {prices.map((p) => (
             <div key={p.id}>
-              <span>{date(p.observedAt)}</span>
+              <span>
+                {date(p.source === 'manual-real-estate' ? p.observedAt.slice(0, 10) : p.observedAt)}
+              </span>
               <strong>{money(p.price, currency)}</strong>
               <small className="muted">
                 {p.source.startsWith('gold-api:')

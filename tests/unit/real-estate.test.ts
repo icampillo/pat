@@ -42,6 +42,62 @@ describe('fixed-rate amortization', () => {
     expect(mortgageAt(loan, new Date('2020-02-28T23:59:59Z')).principalPaid).toBe('0.00');
     expect(mortgageAt(loan, new Date('2020-02-29T00:00:00Z')).principalPaid).toBe('609.20');
   });
+  it('counts explicit due dates at UTC midnight, through the last payment', () => {
+    const short = {
+      ...loan,
+      startDate: '2023-12-15',
+      firstPaymentDate: '2024-01-31',
+      annualInterestRate: '0',
+      borrowedAmount: '300',
+      monthlyInsurance: '8',
+      durationMonths: 3,
+    };
+    expect(amortization(short).map((row) => row.date)).toEqual([
+      '2024-01-31',
+      '2024-02-29',
+      '2024-03-31',
+    ]);
+    for (const [instant, principalPaid, nextPaymentDate] of [
+      ['2024-01-30T23:59:59.999Z', '0.00', '2024-01-31'],
+      ['2024-01-31T00:00:00Z', '100.00', '2024-02-29'],
+      ['2024-03-01T00:00:00Z', '200.00', '2024-03-31'],
+      ['2024-03-31T00:00:00Z', '300.00', null],
+    ] as const)
+      expect(mortgageAt(short, new Date(instant))).toMatchObject({
+        principalPaid,
+        nextPaymentDate,
+      });
+    expect(mortgageAt(short, new Date('2024-03-31'))).toMatchObject({
+      remainingPrincipal: '0.00',
+      interestPaid: '0.00',
+      insurancePaid: '24.00',
+    });
+  });
+  it('values the half-owned property after its first payment on December 4', () => {
+    const mortgage = {
+      ...loan,
+      startDate: '2026-12-04',
+      firstPaymentDate: '2026-12-04',
+      borrowedAmount: '171000',
+      durationMonths: 300,
+    };
+    const value = realEstateAt(
+      { ...property, currentValue: '340000', ownershipPercent: '50', mortgage },
+      new Date('2026-12-09'),
+    );
+    expect(value.mortgage).toMatchObject({
+      monthlyPayment: '810.90',
+      principalPaid: '383.40',
+      interestPaid: '427.50',
+      remainingPayments: 299,
+      nextPaymentDate: '2027-01-04',
+    });
+    expect(value).toMatchObject({
+      ownedValue: '170000',
+      remainingPrincipal: '170616.6',
+      equity: '-616.6',
+    });
+  });
   it('uses percentage points, supports rounded tiny payments and balances insurance costs', () => {
     expect(monthlyPayment('200000', '3.2', 240)).toBe('1129.33');
     expect(monthlyPayment('200000', '0.032', 240)).not.toBe('1129.33');
@@ -137,6 +193,8 @@ describe('property valuation and rental estimates', () => {
       { borrowedAmount: '' },
       { monthlyPayment: '123' },
       { startDate: '2020-02-30' },
+      { firstPaymentDate: '2020-01-30' },
+      { firstPaymentDate: '2020-02-30' },
     ])
       expect(mortgageSchema.safeParse({ ...loan, ...patch }).success).toBe(false);
     for (const patch of [
@@ -156,6 +214,7 @@ describe('manual balances and multiple mortgages', () => {
   const observed = mortgageSchema.parse({
     ...loan,
     borrowedAmount: '240000',
+    firstPaymentDate: '2020-02-04',
     balanceObservations: [
       { date: '2021-01-31', remainingPrincipal: '225000' },
       { date: '2022-01-31', remainingPrincipal: '180000' },
@@ -187,7 +246,10 @@ describe('manual balances and multiple mortgages', () => {
       principalPaid: '240000',
       equity: '260000',
     });
-    expect(mortgageAt(observed, new Date('2023-01-31')).active).toBe(false);
+    expect(mortgageAt(observed, new Date('2023-01-31'))).toMatchObject({
+      active: false,
+      nextPaymentDate: null,
+    });
     expect(mortgageAt(observed, new Date('2020-12-31')).remainingPrincipal).toBe(
       mortgageAt({ ...observed, balanceObservations: [] }, new Date('2020-12-31'))
         .remainingPrincipal,

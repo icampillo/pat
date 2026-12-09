@@ -23,7 +23,7 @@ beforeAll(() => {
 afterAll(async () => {
   await db().$disconnect();
 });
-async function setup() {
+async function setup(home = { ...property, mortgage: loan }) {
   const owner = await createUser(
     'Immobilier test',
     `estate-${randomUUID()}@example.test`,
@@ -38,7 +38,7 @@ async function setup() {
     categoryId: category.id,
     currency: 'EUR',
     platform: 'Personnel',
-    metadata: { realEstate: { ...property, mortgage: loan } },
+    metadata: { realEstate: home },
   };
   const key = randomUUID();
   const asset = (await command(owner.userId, 'POST', ['assets'], input, key, null)) as {
@@ -95,6 +95,50 @@ it('captures dated equity immutably, without generating ledger transactions or m
   expect((await valuation(db(), owner.portfolioId, new Date('2019-12-31'))).totals.valueEur).toBe(
     '0',
   );
+});
+it('persists calendar dates on create and edit and applies them only to new snapshots', async () => {
+  const home = {
+    ...property,
+    currentValue: '340000',
+    ownershipPercent: '50',
+    mortgage: {
+      ...loan,
+      startDate: '2020-12-01',
+      firstPaymentDate: '2020-12-04',
+      borrowedAmount: '171000',
+      durationMonths: 300,
+    },
+  };
+  const owner = await setup(home);
+  const at = new Date('2020-12-09');
+  const first = await runSnapshot(owner.portfolioId, at);
+  expect(String(first!.totalEur)).toBe('-616.6');
+  const before = await valuation(db(), owner.portfolioId, at);
+  expect(before.rows[0].metadata.realEstate?.mortgage).toMatchObject({
+    startDate: '2020-12-01',
+    firstPaymentDate: '2020-12-04',
+  });
+  const changed = { ...home, mortgage: { ...home.mortgage, firstPaymentDate: '2020-12-12' } };
+  await command(
+    owner.userId,
+    'PATCH',
+    ['assets', owner.asset.id],
+    { ...owner.input, metadata: { realEstate: changed } },
+    randomUUID(),
+    '1',
+  );
+  const after = await valuation(db(), owner.portfolioId, at);
+  expect(after.rows[0].metadata.realEstate?.mortgage).toMatchObject({
+    startDate: '2020-12-01',
+    firstPaymentDate: '2020-12-12',
+  });
+  expect(after.totals.valueEur).toBe('-1000');
+  expect(String((await runSnapshot(owner.portfolioId, new Date('2020-12-10')))!.totalEur)).toBe(
+    '-1000',
+  );
+  expect(
+    String((await db().portfolioSnapshot.findUniqueOrThrow({ where: { id: first!.id } })).totalEur),
+  ).toBe('-616.6');
 });
 it('preserves idempotence, version checks, ownership and separation from the generic ledger', async () => {
   const owner = await setup();

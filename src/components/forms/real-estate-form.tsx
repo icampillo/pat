@@ -13,7 +13,7 @@ import {
   propertyMortgages,
   type Mortgage,
 } from '@/shared/real-estate';
-import { monthlyPayment } from '@/domain/mortgage';
+import { monthlyPayment, paymentDate } from '@/domain/mortgage';
 import type { AppState, AssetView } from '@/shared/types';
 import { Field, type SaveAction } from './shared';
 
@@ -355,7 +355,11 @@ function MortgageFields({
   const [payment, setPayment] = useState(() =>
     loan ? monthlyPayment(loan.borrowedAmount, loan.annualInterestRate, loan.durationMonths) : '',
   );
+  const [startDate, setStartDate] = useState(loan?.startDate ?? today);
+  const [firstPaymentDate, setFirstPaymentDate] = useState(loan?.firstPaymentDate);
   const observation = loan?.balanceObservations?.at(-1);
+  // An untouched legacy loan keeps its original drawdown-day anchor after a save.
+  const submitFirstDate = !loan || firstPaymentDate !== undefined;
   return (
     <fieldset
       className="panel detail-panel"
@@ -400,7 +404,19 @@ function MortgageFields({
           name={`${prefix}.startDate`}
           label="Date de début du prêt"
           type="date"
-          value={loan?.startDate ?? today}
+          help="Date de déblocage des fonds."
+          value={startDate}
+          onChange={setStartDate}
+          required
+        />
+        <Field
+          name={submitFirstDate ? `${prefix}.firstPaymentDate` : undefined}
+          label="Date de première échéance"
+          type="date"
+          min={startDate}
+          value={firstPaymentDate ?? (startDate ? paymentDate({ startDate }, 1) : '')}
+          onChange={setFirstPaymentDate}
+          help="Date du premier prélèvement de votre mensualité. Le capital remboursé est calculé automatiquement à partir de cette date."
           required
         />
         <label>
