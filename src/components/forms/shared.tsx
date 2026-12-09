@@ -12,18 +12,22 @@ export const nowLocal = (value?: string) => {
 };
 export function Field({
   label,
-  name,
+  name = '',
   value = '',
   type = 'text',
   required = false,
   help,
+  min,
+  onChange,
 }: {
   label: string;
-  name: string;
+  name?: string;
   value?: string;
   type?: string;
   required?: boolean;
   help?: string;
+  min?: string;
+  onChange?: (value: string) => void;
 }) {
   const id = useId();
   return (
@@ -34,7 +38,9 @@ export function Field({
         aria-describedby={help ? id + '-help' : undefined}
         aria-label={label}
         name={name}
-        defaultValue={value}
+        {...(onChange ? { value } : { defaultValue: value })}
+        onChange={onChange && ((event) => onChange(event.target.value))}
+        min={min}
         type={type}
         inputMode={
           ['quantity', 'acquisitionCost', 'meta.weightGrams', 'meta.purity'].includes(name)

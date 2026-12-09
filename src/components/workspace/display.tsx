@@ -15,7 +15,12 @@ export const money = (value: string | number | null, currency = 'EUR') =>
 export const qty = (value: string) =>
   new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 8 }).format(Number(value));
 export const date = (value: string) =>
-  new Date(value).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  new Date(value).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : undefined,
+  });
 export function AssetAvatar({ asset }: { asset: AssetView }) {
   return (
     <span className="asset-avatar" style={categoryStyle(asset.category.key)}>

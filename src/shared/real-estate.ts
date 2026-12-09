@@ -31,6 +31,7 @@ export const mortgageSchema = z
     annualInterestRate: percent,
     durationMonths: z.number().int().min(1).max(600),
     startDate: z.iso.date(),
+    firstPaymentDate: z.iso.date().optional(),
     monthlyInsurance: amount.default('0'),
     originationFees: amount.default('0'),
     balanceObservations: z
@@ -47,6 +48,12 @@ export const mortgageSchema = z
   })
   .strict()
   .superRefine((loan, ctx) => {
+    if (loan.firstPaymentDate && loan.firstPaymentDate < loan.startDate)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['firstPaymentDate'],
+        message: 'La première échéance doit être à la date de déblocage des fonds ou après.',
+      });
     for (const [index, observation] of (loan.balanceObservations ?? []).entries()) {
       if (
         observation.date < loan.startDate ||

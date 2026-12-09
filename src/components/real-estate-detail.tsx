@@ -77,7 +77,10 @@ export function RealEstateDetail({ asset }: { asset: AssetView }) {
             ['Coût d’acquisition du bien', amount(value.acquisitionCost)],
             ['Prix d’acquisition détenu', amount(value.acquisitionOwnedValue)],
             ['Plus-value / moins-value latente, hors frais', amount(value.grossGain)],
-            ['Dernière estimation', asset.priceDate ? date(asset.priceDate) : 'Inconnue'],
+            [
+              'Dernière estimation',
+              asset.priceDate ? date(asset.priceDate.slice(0, 10)) : 'Inconnue',
+            ],
           ])}
           <p className="small muted">
             La plus-value brute mesure uniquement la variation du prix du bien. L’equity comprend
@@ -122,7 +125,11 @@ export function RealEstateDetail({ asset }: { asset: AssetView }) {
                 ['Apport personnel', amount(loan.downPayment)],
                 ['Taux nominal annuel', `${loan.annualInterestRate} %`],
                 ['Durée', `${loan.durationMonths} mois`],
-                ['Début du prêt', date(loan.startDate)],
+                ['Déblocage des fonds', date(loan.startDate)],
+                ['Première échéance', date(finance.firstPaymentDate)],
+                ...(finance.nextPaymentDate
+                  ? [['Prochaine échéance', date(finance.nextPaymentDate)] as [string, string]]
+                  : []),
                 ['Mensualité hors assurance', amount(finance.monthlyPayment)],
                 ['Assurance mensuelle', amount(loan.monthlyInsurance)],
                 ['Capital remboursé', amount(finance.principalPaid)],
